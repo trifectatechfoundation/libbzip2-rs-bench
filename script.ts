@@ -187,10 +187,8 @@ function results_over_time(
 
 function compare_impls(
     title: string,
-    from_name: string,
-    from: SingleBench[],
-    to_name: string,
-    to: SingleBench[],
+    subjects: {[id: string]: Subject},
+    benchmark: {[subject: string]: SingleBench[]},
     xaxis_title: string,
     get_xval: (cmd: string[]) => number | string,
     counter: CounterName,
@@ -221,39 +219,22 @@ function compare_impls(
         },
     };
 
-    plot.data.push({
-        x: from.map((result) => get_xval(result.cmd)),
-        y: from.map((result) => result.counters[counter].value),
-        error_y: {
-            type: "data",
-            array: from.map((result) => Math.sqrt(result.counters[counter].variance ?? 0)),
-            visible: true,
-        },
-        name: from_name,
-    });
-    if (typeof plot.data[0].x[0] == "string") {
-        plot.data[plot.data.length - 1].type = "bar";
-    }
+    for (const subject in benchmark) {
+        const data = benchmark[subject];
 
-    plot.data.push({
-        x: to.map((result) => get_xval(result.cmd)),
-        y: to.map((result) => result.counters[counter].value),
-        error_y: {
-            type: "data",
-            array: to.map((result) => Math.sqrt(result.counters[counter].variance ?? 0)),
-            visible: true,
-        },
-        text: to.map((result, index) => {
-            let vrs = result.counters[counter].value;
-            let vng = from[index].counters[counter].value;
-
-            return ((vng / vrs)).toFixed(2);
-        }),
-        name: to_name,
-        hovertemplate: `%{y} (%{text}x faster than ${from_name})`
-    });
-    if (typeof plot.data[0].x[0] == "string") {
-        plot.data[plot.data.length - 1].type = "bar";
+        plot.data.push({
+            x: data.map((result) => get_xval(result.cmd)),
+            y: data.map((result) => result.counters[counter].value),
+            error_y: {
+                type: "data",
+                array: data.map((result) => Math.sqrt(result.counters[counter].variance ?? 0)),
+                visible: true,
+            },
+            name: subjects[subject].name,
+        });
+        if (typeof plot.data[0].x[0] == "string") {
+            plot.data[plot.data.length - 1].type = "bar";
+        }
     }
 
     return plot;
@@ -297,16 +278,13 @@ function render(target: string, entries: Root[], counter: CounterName) {
         bodyElement.removeChild(bodyElement.firstChild);
     }
 
+    const final = entries[entries.length - 1];
+
     {
-        const final = entries[entries.length - 1];
-        const final_c = final.benchmarks["decompression"]["bzip2-clang"];
-        const final_rs = final.benchmarks["decompression"]["libbzip2-rs"];
         const plot = compare_impls(
-            `bzip2-c versus bzip2-rs (decompression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
-            "bzip2-c",
-            final_c,
-            "bzip2-rs",
-            final_rs,
+            `Decompression (${counter}, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
+            final.subjects,
+            final.benchmarks["decompression"],
             "File",
             (cmd) => cmd[2].split("/").reverse()[0],
             counter,
@@ -329,15 +307,10 @@ function render(target: string, entries: Root[], counter: CounterName) {
     }
 
     {
-        const final = entries[entries.length - 1];
-        const final_c = final.benchmarks["compression"]["bzip2-clang"];
-        const final_rs = final.benchmarks["compression"]["libbzip2-rs"];
         const plot = compare_impls(
-            `bzip2-c versus bzip2-rs (compression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
-            "bzip2-c",
-            final_c,
-            "bzip2-rs",
-            final_rs,
+            `Compression (${counter}, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
+            final.subjects,
+            final.benchmarks["compression"],
             "Compression Level",
             (cmd) => parseFloat(cmd[2]),
             counter,
