@@ -67,7 +67,7 @@ function show_notification(html_text) {
         notificationElem.classList.add('hidden');
     }, 3000);
 }
-function results_over_time(title, lines, group, keys, get_key, key_to_name, counter) {
+function results_over_time(title, lines, benchmark, subject, keys, get_key, key_to_name, counter) {
     var _a;
     let plot = {
         data: [],
@@ -98,7 +98,7 @@ function results_over_time(title, lines, group, keys, get_key, key_to_name, coun
     let unzipped = {};
     for (let i in lines) {
         let line = lines[i];
-        for (let run of line.bench_groups[group]) {
+        for (let run of line.benchmarks[benchmark][subject]) {
             const key = get_key(run.cmd);
             if (!unzipped[key]) {
                 unzipped[key] = { x: [], y: [], error: [], sha: [] };
@@ -126,7 +126,7 @@ function results_over_time(title, lines, group, keys, get_key, key_to_name, coun
     }
     return plot;
 }
-function compare_impls(title, from_name, from, to_name, to, xaxis_title, get_xval, counter) {
+function compare_impls(title, subjects, benchmark, xaxis_title, get_xval, counter) {
     let plot = {
         data: [],
         layout: {
@@ -152,37 +152,21 @@ function compare_impls(title, from_name, from, to_name, to, xaxis_title, get_xva
             },
         },
     };
-    plot.data.push({
-        x: from.map((result) => get_xval(result.cmd)),
-        y: from.map((result) => result.counters[counter].value),
-        error_y: {
-            type: "data",
-            array: from.map((result) => { var _a; return Math.sqrt((_a = result.counters[counter].variance) !== null && _a !== void 0 ? _a : 0); }),
-            visible: true,
-        },
-        name: from_name,
-    });
-    if (typeof plot.data[0].x[0] == "string") {
-        plot.data[plot.data.length - 1].type = "bar";
-    }
-    plot.data.push({
-        x: to.map((result) => get_xval(result.cmd)),
-        y: to.map((result) => result.counters[counter].value),
-        error_y: {
-            type: "data",
-            array: to.map((result) => { var _a; return Math.sqrt((_a = result.counters[counter].variance) !== null && _a !== void 0 ? _a : 0); }),
-            visible: true,
-        },
-        text: to.map((result, index) => {
-            let vrs = result.counters[counter].value;
-            let vng = from[index].counters[counter].value;
-            return ((vng / vrs)).toFixed(2);
-        }),
-        name: to_name,
-        hovertemplate: `%{y} (%{text}x faster than ${from_name})`
-    });
-    if (typeof plot.data[0].x[0] == "string") {
-        plot.data[plot.data.length - 1].type = "bar";
+    for (const subject in benchmark) {
+        const data = benchmark[subject];
+        plot.data.push({
+            x: data.map((result) => get_xval(result.cmd)),
+            y: data.map((result) => result.counters[counter].value),
+            error_y: {
+                type: "data",
+                array: data.map((result) => { var _a; return Math.sqrt((_a = result.counters[counter].variance) !== null && _a !== void 0 ? _a : 0); }),
+                visible: true,
+            },
+            name: subjects[subject].name,
+        });
+        if (typeof plot.data[0].x[0] == "string") {
+            plot.data[plot.data.length - 1].type = "bar";
+        }
     }
     return plot;
 }
@@ -196,7 +180,7 @@ async function update(target, counter) {
         .split('\n')
         .filter((it) => it.length > 0)
         .map((it) => JSON.parse(it));
-    render(data_url, entries, counter);
+    render(target, entries, counter);
 }
 function render_plot(plot) {
     const bodyElement = document.getElementById('plots');
@@ -205,32 +189,27 @@ function render_plot(plot) {
     Plotly.newPlot(plotDiv, plot.data, plot.layout);
     bodyElement.appendChild(plotDiv);
 }
-function render(data_url, entries, counter) {
+function render(target, entries, counter) {
     const bodyElement = document.getElementById('plots');
     // clear the plots from the previous configuration
     while (bodyElement.firstChild) {
         bodyElement.removeChild(bodyElement.firstChild);
     }
+    const final = entries[entries.length - 1];
     {
-        const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["decompress-c"];
-        const final_rs = final.bench_groups["decompress-rs"];
-        const plot = compare_impls(`bzip2-c versus bzip2-rs (decompression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, "bzip2-c", final_c, "bzip2-rs", final_rs, "File", (cmd) => cmd[2].split("/").reverse()[0], counter);
+        const plot = compare_impls(`Decompression (${counter}, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, final.subjects, final.benchmarks["decompression"], "File", (cmd) => cmd[2].split("/").reverse()[0], counter);
         render_plot(plot);
     }
     {
-        const plot = results_over_time("bzip2-rs decompression", entries, "decompress-rs", ["zip64support.tar.bz2", "re2-exhaustive.txt.bz2", "dancing-color.ps.bz2"], (cmd) => cmd[2].split("/").reverse()[0], (file) => file, counter);
+        const plot = results_over_time("bzip2-rs decompression", entries, "decompression", "libbzip2-rs", ["zip64support.tar.bz2", "re2-exhaustive.txt.bz2", "dancing-color.ps.bz2"], (cmd) => cmd[2].split("/").reverse()[0], (file) => file, counter);
         render_plot(plot);
     }
     {
-        const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["compress-c"];
-        const final_rs = final.bench_groups["compress-rs"];
-        const plot = compare_impls(`bzip2-c versus bzip2-rs (compression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, "bzip2-c", final_c, "bzip2-rs", final_rs, "Compression Level", (cmd) => parseFloat(cmd[2]), counter);
+        const plot = compare_impls(`Compression (${counter}, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, final.subjects, final.benchmarks["compression"], "Compression Level", (cmd) => parseFloat(cmd[2]), counter);
         render_plot(plot);
     }
     {
-        const plot = results_over_time("bzip2-rs compression", entries, "compress-rs", ["1", "2", "3", "4", "5", "6", "7", "8", "9"].reverse(), (cmd) => cmd[2], (level) => `level ${level}`, counter);
+        const plot = results_over_time("bzip2-rs compression", entries, "compression", "libbzip2-rs", ["1", "2", "3", "4", "5", "6", "7", "8", "9"].reverse(), (cmd) => cmd[2], (level) => `level ${level}`, counter);
         render_plot(plot);
     }
 }
