@@ -10,8 +10,21 @@ type Root = {
     os: string
     runner: string
     cpu_model: string
-  bench_groups: {[key: string]: SingleBench[]},
+    toolchains: {[id: string]: Toolchain}
+    subjects: {[id: string]: Subject }
+    benchmarks: {[benchmark: string]: {[subject: string]: SingleBench[]}}
 };
+
+type Toolchain = {
+  version: string
+  label: string
+}
+
+type Subject = {
+  name: string
+  version: string
+  toolchain: string
+}
 
 type Timestamp = {
     secs_since_epoch: number
@@ -100,7 +113,8 @@ function show_notification(html_text: string) {
 function results_over_time(
     title: string,
     lines: Root[],
-    group: string,
+    benchmark: string,
+    subject: string,
     keys: string[],
     get_key: (cmd: string[]) => string,
     key_to_name: (key: string) => string,
@@ -137,7 +151,7 @@ function results_over_time(
 
     for (let i in lines) {
         let line = lines[i];
-        for (let run of line.bench_groups[group]) {
+        for (let run of line.benchmarks[benchmark][subject]) {
             const key = get_key(run.cmd);
 
             if (!unzipped[key]) {
@@ -259,7 +273,7 @@ async function update(target: string, counter: CounterName) {
         .filter((it) => it.length > 0)
         .map((it) => JSON.parse(it));
 
-    render(data_url, entries, counter);
+    render(target, entries, counter);
 }
 
 function render_plot(plot: Plots) {
@@ -275,7 +289,7 @@ function render_plot(plot: Plots) {
     bodyElement.appendChild(plotDiv);
 }
 
-function render(data_url: string, entries: Root[], counter: CounterName) {
+function render(target: string, entries: Root[], counter: CounterName) {
     const bodyElement = document.getElementById('plots')!;
 
     // clear the plots from the previous configuration
@@ -285,8 +299,8 @@ function render(data_url: string, entries: Root[], counter: CounterName) {
 
     {
         const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["decompress-c"];
-        const final_rs = final.bench_groups["decompress-rs"];
+        const final_c = final.benchmarks["decompression"]["bzip2-clang"];
+        const final_rs = final.benchmarks["decompression"]["libbzip2-rs"];
         const plot = compare_impls(
             `bzip2-c versus bzip2-rs (decompression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
             "bzip2-c",
@@ -304,7 +318,8 @@ function render(data_url: string, entries: Root[], counter: CounterName) {
         const plot = results_over_time(
             "bzip2-rs decompression",
             entries,
-            "decompress-rs",
+            "decompression",
+            "libbzip2-rs",
             ["zip64support.tar.bz2", "re2-exhaustive.txt.bz2", "dancing-color.ps.bz2"],
             (cmd) => cmd[2].split("/").reverse()[0],
             (file) => file,
@@ -315,8 +330,8 @@ function render(data_url: string, entries: Root[], counter: CounterName) {
 
     {
         const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["compress-c"];
-        const final_rs = final.bench_groups["compress-rs"];
+        const final_c = final.benchmarks["compression"]["bzip2-clang"];
+        const final_rs = final.benchmarks["compression"]["libbzip2-rs"];
         const plot = compare_impls(
             `bzip2-c versus bzip2-rs (compression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`,
             "bzip2-c",
@@ -334,7 +349,8 @@ function render(data_url: string, entries: Root[], counter: CounterName) {
         const plot = results_over_time(
             "bzip2-rs compression",
             entries,
-            "compress-rs",
+            "compression",
+            "libbzip2-rs",
             ["1", "2", "3", "4", "5", "6", "7", "8", "9"].reverse(),
             (cmd) => cmd[2],
             (level) => `level ${level}`,

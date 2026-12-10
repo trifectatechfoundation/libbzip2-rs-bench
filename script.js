@@ -67,7 +67,7 @@ function show_notification(html_text) {
         notificationElem.classList.add('hidden');
     }, 3000);
 }
-function results_over_time(title, lines, group, keys, get_key, key_to_name, counter) {
+function results_over_time(title, lines, benchmark, subject, keys, get_key, key_to_name, counter) {
     var _a;
     let plot = {
         data: [],
@@ -98,7 +98,7 @@ function results_over_time(title, lines, group, keys, get_key, key_to_name, coun
     let unzipped = {};
     for (let i in lines) {
         let line = lines[i];
-        for (let run of line.bench_groups[group]) {
+        for (let run of line.benchmarks[benchmark][subject]) {
             const key = get_key(run.cmd);
             if (!unzipped[key]) {
                 unzipped[key] = { x: [], y: [], error: [], sha: [] };
@@ -196,7 +196,7 @@ async function update(target, counter) {
         .split('\n')
         .filter((it) => it.length > 0)
         .map((it) => JSON.parse(it));
-    render(data_url, entries, counter);
+    render(target, entries, counter);
 }
 function render_plot(plot) {
     const bodyElement = document.getElementById('plots');
@@ -205,7 +205,7 @@ function render_plot(plot) {
     Plotly.newPlot(plotDiv, plot.data, plot.layout);
     bodyElement.appendChild(plotDiv);
 }
-function render(data_url, entries, counter) {
+function render(target, entries, counter) {
     const bodyElement = document.getElementById('plots');
     // clear the plots from the previous configuration
     while (bodyElement.firstChild) {
@@ -213,24 +213,24 @@ function render(data_url, entries, counter) {
     }
     {
         const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["decompress-c"];
-        const final_rs = final.bench_groups["decompress-rs"];
+        const final_c = final.benchmarks["decompression"]["bzip2-clang"];
+        const final_rs = final.benchmarks["decompression"]["libbzip2-rs"];
         const plot = compare_impls(`bzip2-c versus bzip2-rs (decompression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, "bzip2-c", final_c, "bzip2-rs", final_rs, "File", (cmd) => cmd[2].split("/").reverse()[0], counter);
         render_plot(plot);
     }
     {
-        const plot = results_over_time("bzip2-rs decompression", entries, "decompress-rs", ["zip64support.tar.bz2", "re2-exhaustive.txt.bz2", "dancing-color.ps.bz2"], (cmd) => cmd[2].split("/").reverse()[0], (file) => file, counter);
+        const plot = results_over_time("bzip2-rs decompression", entries, "decompression", "libbzip2-rs", ["zip64support.tar.bz2", "re2-exhaustive.txt.bz2", "dancing-color.ps.bz2"], (cmd) => cmd[2].split("/").reverse()[0], (file) => file, counter);
         render_plot(plot);
     }
     {
         const final = entries[entries.length - 1];
-        const final_c = final.bench_groups["compress-c"];
-        const final_rs = final.bench_groups["compress-rs"];
+        const final_c = final.benchmarks["compression"]["bzip2-clang"];
+        const final_rs = final.benchmarks["compression"]["libbzip2-rs"];
         const plot = compare_impls(`bzip2-c versus bzip2-rs (compression, on <a href="https://github.com/trifectatechfoundation/libbzip2-rs/commit/${final.commit_hash}">main</a>)`, "bzip2-c", final_c, "bzip2-rs", final_rs, "Compression Level", (cmd) => parseFloat(cmd[2]), counter);
         render_plot(plot);
     }
     {
-        const plot = results_over_time("bzip2-rs compression", entries, "compress-rs", ["1", "2", "3", "4", "5", "6", "7", "8", "9"].reverse(), (cmd) => cmd[2], (level) => `level ${level}`, counter);
+        const plot = results_over_time("bzip2-rs compression", entries, "compression", "libbzip2-rs", ["1", "2", "3", "4", "5", "6", "7", "8", "9"].reverse(), (cmd) => cmd[2], (level) => `level ${level}`, counter);
         render_plot(plot);
     }
 }
